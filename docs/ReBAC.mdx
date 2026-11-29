@@ -78,6 +78,10 @@ So: the user must have the right **role on the resource** and the resource must 
 
 **Can I try this model without writing code?** Yes. Choose the ReBAC example in the [online editor](/docs/online-editor).
 
+**What is the difference between ReBAC and RBAC?** RBAC grants access through a role that is the same for every resource: an editor may edit all documents. ReBAC grants access through the relationship between the user and one resource: alice is an editor of doc1. A role per resource is a simple form of ReBAC.
+
+**Is ReBAC the same as Google Zanzibar?** ReBAC is the access-control model; Zanzibar is Google's implementation of it, described in a USENIX ATC 2019 paper, and OpenFGA and SpiceDB follow the same design. Casbin can model the same relationships as policy rows without running a separate Zanzibar-style service.
+
 ## Related models
 
 - [RBAC](/docs/rbac)

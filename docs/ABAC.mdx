@@ -186,6 +186,10 @@ p, r.sub.Age < 60, /data2, write
 
 **Can I try ABAC without writing code?** Yes. Pick an ABAC example in the [online editor](/docs/online-editor) and edit the matcher and the request.
 
+**What is an example of ABAC?** A document-sharing rule: a user may read a document if they are in the same department as the document and it is between 9:00 and 18:00. The subject's department, the document's department and the request time are attributes; no role or per-document grant is needed.
+
+**What are the four categories of ABAC attributes?** Subject attributes (who is asking), object attributes (what is being accessed), action attributes (what they want to do) and environment attributes (time, network, device, location). NIST SP 800-162 defines the model this way.
+
 ## Related models
 
 - [RBAC](/docs/rbac)
