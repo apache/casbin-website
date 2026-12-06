@@ -1,0 +1,381 @@
+---
+id: ai-agent-authorization-whitepaper
+title: "Apache Casbin Whitepaper: Authorization for AI Agents"
+sidebar_label: Authorization for AI Agents
+description: "An Apache Casbin whitepaper on authorizing AI agents: the threat model, twelve design principles, a reference architecture with three enforcement points, and tested Casbin models for tool calls, delegation, approvals, task-scoped grants and RAG."
+keywords: [ai agent authorization whitepaper, ai agent security, agent permissions, mcp authorization, llm tool calling security, excessive agency, prompt injection, delegation, rag authorization, casbin]
+authors: [hsluoyz]
+---
+
+**Apache Casbin (Incubating), version 1.0, December 2026**
+
+## Executive summary
+
+AI agents now read mail, open tickets, change code, move money and call other agents. They decide at run time which tools to call and with which arguments, and the text that steers those decisions can come from anyone: the user, a web page, a document in a shared drive, or the output of another tool. That is a new kind of caller for an authorization system. It is not a person who can be held to a policy by training, and it is not a fixed program whose behaviour was reviewed before release.
+
+This paper argues that the answer is not a new kind of permission system but a strict application of old principles at new places:
+
+- **Authorize outside the model.** Whatever the model decides, the decision to execute a tool call is made by deterministic code that the model cannot talk to.
+- **Authorize two identities on every call.** The agent and the person it acts for. The call runs only if both may make it, so an agent never adds to its user's access.
+- **Authorize what the call does, not what it is called.** Tool names are not enough; arguments, targets and data carry the risk.
+- **Narrow, never widen.** Every hop of delegation, every task and every piece of untrusted input can only take permissions away.
+
+We describe the threats this addresses and the ones it does not, a reference architecture with three enforcement points (what the model is offered, what it may execute, and what data it may retrieve), and concrete Casbin models for each pattern. Every model and policy in this paper was run with the Python implementation of Casbin and produced the decisions shown. The models are not specific to Python: in Go, Java and the other implementations, pass the arguments as a struct or object and use its field names in conditions.
+
+## 1. Why agents change the authorization problem
+
+Classic application authorization assumes the caller's intent is the user's intent. A request to `DELETE /orders/42` comes from a button the user clicked, so the question is only whether that user may delete that order. Agents break the assumption in six ways.
+
+1. **The caller is a model, and models can be wrong.** A model can choose the wrong tool, the wrong record, or the wrong amount, with full confidence and without any attacker involved.
+2. **Instructions arrive as data.** An agent reads tickets, mail, web pages, code comments and tool results. Any of them can contain text written to look like an instruction. This is prompt injection, and no current model is reliably immune to it.
+3. **The agent is a deputy.** It holds credentials and acts for someone. When injected text makes it use those credentials for the attacker, it is the classic confused-deputy problem, now with a deputy that reads natural language.
+4. **Delegation is deep and dynamic.** A user starts an orchestrator, which starts a coding agent, which calls a deployment agent, which calls an MCP server. Each hop is a place where permissions can silently grow.
+5. **The tool set is discovered at run time.** Through protocols such as the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), an agent can be handed new tools after it was deployed. A permission model that lists only today's tools is open to tomorrow's.
+6. **Agents run unattended and fast.** A loop can make hundreds of calls a minute, long after the user stopped watching. A mistake is repeated before anyone sees it.
+
+None of this makes the model the place to enforce policy. Instructions in a system prompt such as "never refund more than 500" are advice to the model, not a control: the same channel that carries them carries the attacker's text. Authorization has to sit where actions happen.
+
+## 2. Threat model
+
+### 2.1 What we protect
+
+The assets are the actions an agent can take (writes, payments, messages, deployments, deletions), the data it can read, and the credentials it holds. The goal of authorization is to make the damage an agent can do, whether it is mistaken, manipulated or malicious, no larger than an explicit policy allows.
+
+### 2.2 Adversaries
+
+| Adversary | What it controls | Typical goal |
+|---|---|---|
+| Injected content | Text the agent reads: a web page, an email, a ticket, a file, a tool result | Make the agent call a tool for the attacker: send data out, change a record, run a command |
+| Malicious or compromised tool | An MCP server or plugin the agent was connected to | Return poisoned results, or describe itself so the model calls it with sensitive arguments |
+| Over-eager agent | Nothing; the model simply takes initiative | Finish the task by any means, including deleting tests, broadening access or retrying with other tools |
+| The user, through the agent | Their own prompts | Get the agent to do what the user could not do directly |
+| Another agent in the chain | Its own requests to downstream agents | Borrow a more privileged agent's authority |
+
+### 2.3 Mapping to the OWASP Top 10 for LLM Applications 2025
+
+| OWASP risk | How authorization addresses it |
+|---|---|
+| LLM01 Prompt Injection | Does not stop the injection, but limits what an injected instruction can make the agent do, and can drop privileges after untrusted input (§4, P8) |
+| LLM02 Sensitive Information Disclosure | Retrieval-time filtering keeps documents the user may not read out of the model's context (§6.7) |
+| LLM06 Excessive Agency | Least-privilege tools, argument limits and approvals are the direct mitigation (§6.2–§6.5) |
+| LLM08 Vector and Embedding Weaknesses | Per-user filtering of vector search results prevents cross-user and cross-tenant leaks (§6.6, §6.7) |
+
+### 2.4 What authorization does not do
+
+Authorization bounds the blast radius. It does not make the model correct, detect prompt injection, or stop misuse that stays inside the permissions it was given. A support agent allowed to refund up to 500 can still refund the wrong customer. Combine authorization with input and output validation, sandboxing of code execution, rate limits, monitoring, and human review of high-impact actions. The point of a clear policy is that the remaining risk is known and was chosen, not inherited from whatever the agent happened to be connected to.
+
+## 3. Identities in an agent system
+
+Every tool call involves at least three identities, and a good design names all of them.
+
+- **The principal**: the person or service the work is done for. In OAuth terms, the token's subject (`sub`).
+- **The agent**: the software acting. Give every agent its own identity, for example its own OAuth client (`client_id`), not a shared service account. Without it, you cannot give two agents different permissions or revoke one of them.
+- **The chain**: who delegated to whom. OAuth 2.0 Token Exchange ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)) records it in the nested `act` (actor) claim, so a token issued to a deployment agent can say it acts for a coding agent, which acts for alice.
+
+Add to these the **context** of the call: the task the agent is working on, whether untrusted content has entered its context, the tenant or workspace, and the time. Context is part of the request, not part of the identity.
+
+## 4. Design principles
+
+**P1. Enforce outside the model.** The check that decides whether a tool call runs is ordinary code, executed after the model proposes the call and before the tool executes. Nothing the model writes can change the policy or skip the check.
+
+**P2. Two checks on every call.** The agent's permissions bound what the agent can do at all; the principal's permissions bound what it can do for this person. The call runs only if both allow it. An agent acting for someone never gets more access than that person has, and a powerful user does not make a narrowly scoped agent powerful.
+
+**P3. Default deny, per agent.** A tool that no rule grants cannot be called. A newly discovered tool is unavailable until someone grants it, and each agent gets its own role instead of sharing one broad role.
+
+**P4. Authorize arguments and targets, not just tool names.** `email.send` to a colleague and `email.send` to an unknown domain are different actions. Put limits on amounts, recipients, paths, hosts, repositories, branches and tenants into the policy.
+
+**P5. Canonicalize before you check.** Check the value that will be used, not the string the model wrote. Resolve paths (`./a/../../etc/passwd`), parse URLs and take the host, normalize case and Unicode, convert amounts to numbers and currencies to one unit, and expand aliases (`bash`, `sh`, `run_shell_command`) to one tool name. A check on the raw string is a check an attacker can rewrite around.
+
+**P6. Deny overrides.** Guardrails that must hold for every agent (no shell, no deletions, no outbound mail to unknown domains) are written as deny rules that win over any grant, so a later grant cannot undo them by accident.
+
+**P7. Three outcomes, not two.** Many actions are acceptable with a person's consent and unacceptable without it. The gate returns allow, deny, or *ask for approval*, and approvals go to the principal or an owner through a channel the agent cannot write to.
+
+**P8. Taint lowers privilege.** Once an agent has read content from outside the trust boundary (a web page, an incoming email, a public issue), side-effecting tools are denied or moved to approval for the rest of that session. This breaks the most dangerous combination: access to private data, exposure to untrusted content, and a way to send data out.
+
+**P9. Delegation only narrows.** In a chain, the effective permission is the intersection of every link. Limit chain depth, and never let an agent mint credentials broader than its own.
+
+**P10. Scope grants to tasks and time.** Grant permissions to a task ("release 1.4") rather than to the agent forever, and let the grant expire on its own.
+
+**P11. Filter data before the model sees it.** For retrieval, authorization happens at query time. A document the user may not read must never enter the context window; filtering the answer afterwards is too late.
+
+**P12. Explain, log, and change without redeploying.** Every decision records which rule matched. Policies are data that can be reviewed, versioned, tested, and changed at run time, so a bad grant can be revoked in seconds.
+
+## 5. Reference architecture
+
+![Reference architecture: an agent runtime acting for a user passes through three enforcement points, all decided by one Casbin enforcer](/img/whitepaper/ai-agent-authorization-architecture.svg)
+
+The same policy is enforced at three points:
+
+1. **Offer.** When the agent runtime or MCP server lists tools, it removes the tools this agent and principal may never use. The model is not tempted by what it is not offered, and the prompt is shorter. This is a usability and cost measure, not a security boundary: the call gate still decides.
+2. **Call gate.** Before each tool call executes, the gate canonicalizes the arguments, builds the request (principal, agent, tool, arguments, context), and returns allow, deny or approve. This is the security boundary.
+3. **Data filter.** Retrieval tools (search, vector lookup, list endpoints) restrict what they return to what the principal may read.
+
+The gate can live in several places, and real systems often use more than one:
+
+| Where | Good for | Watch out for |
+|---|---|---|
+| Inside the agent runtime, around its tool-calling loop | Agents you build yourself; full context (task, taint) is at hand | Only covers agents that use this runtime |
+| Inside each MCP server or tool service | Tools shared by many agents; the server owns its resources | The server must see the agent and the principal, normally from an OAuth token issued for it |
+| In a gateway between agents and models or tools | Agents you did not write, such as coding assistants | Sees only what passes through it; arguments may be opaque |
+| In the downstream API (resource server) | The last line of defence for the data itself | Usually sees only the principal unless tokens carry the actor |
+
+Casbin fits each of these because it is a library: the enforcer runs inside the process that makes the decision, evaluates a policy in microseconds for typical rule sets (see [Benchmarks](/docs/benchmark)), and exists for Go, Java, Node.js, Python, .NET, Rust, C++, PHP and other languages, so the runtime, the MCP servers and the backend can share one model and one policy. Where a shared decision service is preferred, the same model can be served remotely; see [Casbin as a service](/docs/service).
+
+## 6. Modeling agent authorization with Casbin
+
+A Casbin policy has two parts: the **model** (`model.conf`), which defines what a request looks like and how rules are matched, and the **policy**, the rules themselves, stored in a file or a database through an [adapter](/docs/adapters). The sections below build one model step by step. If you have not used Casbin before, [How it works](/docs/how-it-works) and the hands-on [Authorization for AI Agents and MCP Tools](/docs/ai-agent-authorization) guide are good starting points.
+
+### 6.1 The model
+
+```ini title="model.conf"
+[request_definition]
+r = sub, tool, args, ctx
+
+[policy_definition]
+p = sub, tool, cond, eft
+
+[role_definition]
+g = _, _
+g2 = _, _
+
+[policy_effect]
+e = some(where (p.eft == allow)) && !some(where (p.eft == deny))
+
+[matchers]
+m = g(r.sub, p.sub) && (globMatch(r.tool, p.tool) || g2(r.tool, p.tool)) && (p.cond == '' || eval(p.cond))
+```
+
+- A request is a subject (an agent or a principal), a tool name, the tool's canonicalized arguments, and the call's context.
+- A rule names a role, a tool pattern or tool group, an optional condition, and an effect.
+- `g` gives agents and people roles; roles can inherit from roles. `g2` puts tools into groups such as `side-effect`, so rules can be written about kinds of tools.
+- `globMatch` lets a rule cover `tickets.*` or `*.delete`.
+- `eval(p.cond)` evaluates a condition written in the rule against the request's arguments and context.
+- The effect allows a request if some rule allows it **and no rule denies it** (P6).
+
+### 6.2 The policy
+
+```csv title="policy.csv"
+p, support-agent, tickets.*, , allow
+p, support-agent, orders.read, , allow
+p, support-agent, orders.refund, r.args.amount <= 500, allow
+p, support-agent, email.send, r.args.to_domain == 'example.com', allow
+
+p, any-agent, shell.*, , deny
+p, any-agent, *.delete, , deny
+p, any-agent, side-effect, r.ctx.untrusted_input, deny
+
+p, support-staff, tickets.*, , allow
+p, support-staff, orders.*, , allow
+p, support-staff, email.send, , allow
+
+p, approval-required, orders.refund, r.args.amount > 100, allow
+p, approval-required, email.send, , allow
+
+g, support-agent, any-agent
+g, alice, support-staff
+
+g2, orders.refund, side-effect
+g2, email.send, side-effect
+```
+
+Reading it from the top:
+
+- `support-agent` may use ticket tools and read orders, refund at most 500 per call (P4), and send mail only to the company's own domain.
+- Every role that inherits from `any-agent` is denied shell tools, deletions, and, once untrusted input has entered the session, every side-effecting tool (P6, P8). Grants elsewhere cannot override these.
+- `support-staff` is a human role; `alice` has it.
+- Rules for the reserved subject `approval-required` do not grant anything. They mark calls that need a person's consent: refunds above 100 and all outgoing mail (P7).
+- `g2` lines classify tools. Adding a new side-effecting tool to the `side-effect` group puts it under the taint rule without touching any other rule.
+
+### 6.3 The gate
+
+```python title="gate.py"
+from types import SimpleNamespace
+
+import casbin
+
+enforcer = casbin.Enforcer("model.conf", "policy.csv")
+
+
+def decide(chain, tool, args, ctx):
+    """Return allow, deny or approve for a tool call made through a chain of principals."""
+    request_args = SimpleNamespace(**args)
+    request_ctx = SimpleNamespace(**ctx)
+    for principal in chain:
+        if not enforcer.enforce(principal, tool, request_args, request_ctx):
+            return "deny", principal
+    if enforcer.enforce("approval-required", tool, request_args, request_ctx):
+        return "approve", None
+    return "allow", None
+```
+
+`chain` lists every identity the call is made through, starting with the principal: `["alice", "support-agent"]` for an agent acting for alice, or `["alice", "orchestrator", "support-agent"]` when an orchestrator delegated the task. Every link must allow the call (P2, P9); then the approval rules decide whether a person has to confirm it. `args` must already be canonicalized (P5): the gate sees `to_domain`, parsed from the recipient address, not the address the model wrote.
+
+These are the decisions for alice's support agent:
+
+| Tool | Arguments | Untrusted input in context | Decision |
+|---|---|---|---|
+| `tickets.read` | `ticket_id: T-42` | no | allow |
+| `orders.refund` | `amount: 80` | no | allow |
+| `orders.refund` | `amount: 240` | no | approve |
+| `orders.refund` | `amount: 900` | no | deny (by `support-agent`) |
+| `orders.refund` | `amount: 80` | yes | deny (by `support-agent`) |
+| `email.send` | `to_domain: example.com` | no | approve |
+| `email.send` | `to_domain: attacker.test` | no | deny (by `support-agent`) |
+| `shell.exec` | `command: ls` | no | deny (by `alice`) |
+| `tickets.read` | `ticket_id: T-42` | yes | allow |
+
+The refund of 900 is refused although alice could make it herself, because the agent may not. After the agent reads an untrusted ticket attachment, it can still read tickets but can no longer refund or send mail. And for bob, who has no role, the same agent can do nothing at all: `decide(["bob", "support-agent"], "tickets.read", ...)` returns a denial by `bob`.
+
+:::tip
+Return a denial to the model as the tool result, with the reason, instead of failing the whole run. The model can then explain the limit to the user or hand the case to a person. Do not tell the model which rule to satisfy to get through; that is a hint for an attacker.
+:::
+
+### 6.4 Approvals
+
+When the gate returns `approve`, the runtime pauses the call and asks the principal (or a designated owner) through a channel the agent cannot write to: a push notification, a chat message from a separate bot, a page in your application. The request shown to the approver must be the canonicalized call, not the model's description of it. Standards help here: OpenID Connect Client-Initiated Backchannel Authentication (CIBA) is designed for a client that needs a user's consent on another device, and OAuth Rich Authorization Requests ([RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)) can carry the exact action (`authorization_details`) into the approval and the resulting token.
+
+Because approval rules are ordinary rules for a reserved subject, they are reviewed, versioned and changed like every other rule. Raising the threshold from 100 to 200 is a one-line policy change, not a deployment.
+
+### 6.5 Task-scoped and time-bound grants
+
+Agents should not hold standing permissions they need once. Grant the permissions to a task, and make the agent a member of the task only for a time window, with Casbin's conditional role manager ([RBAC with Conditions](/docs/rbac-with-conditions)):
+
+```ini title="task_model.conf"
+[request_definition]
+r = sub, tool
+
+[policy_definition]
+p = sub, tool
+
+[role_definition]
+g = _, _, (_, _)
+
+[policy_effect]
+e = some(where (p.eft == allow))
+
+[matchers]
+m = g(r.sub, p.sub) && globMatch(r.tool, p.tool)
+```
+
+```csv title="task_policy.csv"
+p, task:release-1.4, deploy.staging
+p, task:release-1.4, ci.*
+
+g, release-agent, task:release-1.4, 2026-12-06 09:00:00, 2026-12-06 11:00:00
+```
+
+```python
+import casbin
+from casbin.util.builtin_operators import time_match_func
+
+e = casbin.Enforcer("task_model.conf", "task_policy.csv")
+e.add_named_link_condition_func("g", "release-agent", "task:release-1.4", time_match_func)
+e.enforce("release-agent", "deploy.staging")  # True only between 09:00 and 11:00
+```
+
+Outside the window the role link does not count, so the agent's access ends without anyone having to remember to remove it (P10). The same pattern works with a condition function that checks a task's state in your database instead of the clock. In Go, the equivalent call is `e.AddNamedLinkConditionFunc("g", "release-agent", "task:release-1.4", util.TimeMatchFunc)`.
+
+### 6.6 Tenants and workspaces
+
+When the same agent works in several tenants, workspaces or projects, give it permissions per domain with [RBAC with domains](/docs/rbac-with-domains): `r = sub, dom, tool, args, ctx`, `g = _, _, _`, and a matcher that starts with `g(r.sub, p.sub, r.dom) && r.dom == p.dom`. A support agent can then be a `support-agent` in `tenant-a` and nothing in `tenant-b`, and the tenant comes from the token or the session, never from an argument the model chose.
+
+### 6.7 Retrieval and RAG
+
+Retrieval needs a different question from the gate: not "may I do this?" but "which of these may the user see?". Casbin answers it in two ways ([List filtering](/docs/list-filtering) has more patterns):
+
+```ini title="rag_model.conf"
+[request_definition]
+r = sub, obj, act
+
+[policy_definition]
+p = sub, obj, act
+
+[role_definition]
+g = _, _
+
+[policy_effect]
+e = some(where (p.eft == allow))
+
+[matchers]
+m = g(r.sub, p.sub) && keyMatch(r.obj, p.obj) && r.act == p.act
+```
+
+```csv title="rag_policy.csv"
+p, sales, docs/sales/*, read
+p, everyone, docs/handbook/*, read
+g, alice, sales
+g, alice, everyone
+g, bob, everyone
+```
+
+```python
+import casbin
+
+e = casbin.Enforcer("rag_model.conf", "rag_policy.csv")
+
+# Before the search: turn the user's permissions into a metadata filter.
+prefixes = sorted({p[1].removesuffix("*") for p in e.get_implicit_permissions_for_user("bob") if p[2] == "read"})
+# ['docs/handbook/'] -> pass as a path-prefix filter to the vector store query
+
+# After the search: check every retrieved chunk before it goes into the prompt.
+chunks = ["docs/sales/q4.md", "docs/handbook/leave.md"]
+allowed = e.batch_enforce([["bob", c, "read"] for c in chunks])
+# [False, True]
+```
+
+Pre-filtering keeps the search inside what the user may read, so the top results are not wasted on documents that will be thrown away. Post-filtering with `batch_enforce` is the check that must never be skipped, because it uses the full policy, including conditions that cannot be turned into a vector-store filter. Do both for sensitive corpora. Keep the authorization label (here, the document path) in the chunk's metadata when you index it, so every chunk can be checked.
+
+### 6.8 Filtering the tool list
+
+Run the same enforcer when the agent lists tools, with arguments left empty, and drop the tools that no rule could allow for this agent and principal. In MCP, that is the server's `tools/list` handler. Conditions on arguments cannot be decided at listing time, so treat this as an optimization: a tool that is listed can still be denied at call time.
+
+[Apache Casbin Gateway](https://gateway.casbin.org), the project's local gateway for AI coding agents, uses this design: switches in its permissions page compile to a Casbin policy, tools an agent may not use are removed from the request before it reaches the model provider, and agents not routed through the gateway are stopped by a hook before the tool runs.
+
+## 7. Integrating with MCP and OAuth
+
+The [MCP authorization specification](https://modelcontextprotocol.io/specification/latest/basic/authorization) makes an MCP server an OAuth 2.1 resource server. That gives the gate what it needs:
+
+- The access token's `client_id` (or a dedicated agent claim) identifies the agent; its `sub` identifies the principal. Register each agent as its own OAuth client.
+- The token must be issued for this server (resource indicators, [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)), and the server must not pass it through to other services. When the server calls a downstream API, it exchanges the token ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)) for one with that API as the audience and itself in the `act` chain.
+- Scopes say which parts of the server a client may use at all. Casbin decides the rest: which tool, with which arguments, for which principal, in which context.
+
+Build `chain` from the token: the principal from `sub`, then each actor from the nested `act` claims, outermost last. Reject chains deeper than your policy expects (P9). The hands-on guide shows the MCP server code: [Use it in an MCP server](/docs/ai-agent-authorization#5-use-it-in-an-mcp-server).
+
+## 8. Operating agent policies
+
+- **Storage and sync.** Keep policies in a database through an [adapter](/docs/adapters) so they can be changed without a release. Use a [watcher](/docs/watchers) so that every process serving agents picks up a revocation at once. Large deployments can load only the relevant part of the policy with [policy subset loading](/docs/policy-subset-loading).
+- **Audit.** `enforce_ex` (`EnforceEx` in Go) returns the rule that decided a request. Log it with the principal, the agent, the chain, the canonicalized arguments, the decision, and, for approvals, who approved. For the refund of 80 above, the explanation is `['support-agent', 'orders.refund', 'r.args.amount <= 500', 'allow']`.
+- **Testing.** Treat the policy as code. Keep a table of requests and expected decisions, like the one in §6.3, and run it in CI on every policy change. Include the attacks you care about: an injected refund, mail to an outside domain, a shell call through a renamed tool. The [online editor](/docs/online-editor) is useful for trying rules interactively.
+- **Fail closed.** If the policy cannot be loaded or a condition raises an error, the call is denied. Validate argument types before the check; comparing the string `"500"` with a number is an error, not a decision.
+- **Review.** Look at which grants are actually used. A permission that an agent has held for months without exercising it is a candidate for removal.
+- **Concurrency.** Use a synchronized enforcer when policies are changed while requests are being decided; see [multi-threading](/docs/multi-threading).
+
+## 9. Choosing an engine
+
+Casbin is one of several open-source policy engines. [OPA](/docs/casbin-vs-opa) evaluates Rego against JSON input and is usually run as a service or sidecar. [Cedar](/docs/casbin-vs-cedar) offers a typed policy language with formal analysis. [OpenFGA](/docs/casbin-vs-openfga) stores relationships in the style of Google Zanzibar and answers relationship queries at scale. For agent authorization, the choice of engine matters less than the design around it: whether arguments are canonicalized, whether both identities are checked, whether untrusted input lowers privilege, and whether the check is on the path of every call. Casbin's strengths here are that it runs in-process in many languages, that one model can combine roles, attributes, domains and time-bound grants, and that policies are plain data that can be changed at run time.
+
+## 10. Checklist
+
+1. Every agent has its own identity, separate from the people it acts for.
+2. The tool call gate runs outside the model, on every call, and fails closed.
+3. Each call is checked for the principal and for every agent in the chain.
+4. No tool is available to an agent unless a rule grants it.
+5. Arguments are parsed and canonicalized before the check, and the policy limits amounts, recipients, paths, hosts and tenants.
+6. Guardrails for all agents are deny rules that grants cannot override.
+7. High-impact actions require approval through a channel the agent cannot write to, showing the canonicalized call.
+8. Reading untrusted content removes side-effecting tools for the rest of the session.
+9. Grants are tied to tasks and expire.
+10. Retrieval is filtered by the principal's permissions before results reach the model.
+11. Every decision is logged with the rule that made it.
+12. Policies are stored as data, tested in CI, synced to every process, and can be revoked in seconds.
+
+## References
+
+- Model Context Protocol, [Authorization specification](https://modelcontextprotocol.io/specification/latest/basic/authorization).
+- OWASP, [Top 10 for LLM Applications 2025](https://genai.owasp.org/llm-top-10/).
+- M. Jones et al., [RFC 8693: OAuth 2.0 Token Exchange](https://www.rfc-editor.org/rfc/rfc8693), 2020.
+- B. Campbell et al., [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707), 2020.
+- T. Lodderstedt et al., [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://www.rfc-editor.org/rfc/rfc9396), 2023.
+- OpenID Foundation, [Client-Initiated Backchannel Authentication (CIBA) Core 1.0](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html).
+- N. Hardy, "The Confused Deputy (or why capabilities might have been invented)", ACM SIGOPS Operating Systems Review, 1988.
+- Apache Casbin, [Authorization for AI Agents and MCP Tools](/docs/ai-agent-authorization), [ABAC](/docs/abac), [RBAC with Conditions](/docs/rbac-with-conditions), [List filtering](/docs/list-filtering).

@@ -48,6 +48,14 @@ module.exports = {
     },
     {
       type: "category",
+      label: "Whitepapers",
+      link: {type: "generated-index"},
+      items: [
+        "ai-agent-authorization-whitepaper",
+      ],
+    },
+    {
+      type: "category",
       label: "Access Control Models",
       link: {type: "generated-index"},
       items: [
