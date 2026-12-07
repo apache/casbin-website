@@ -10,7 +10,7 @@ In Casbin, access control is expressed as CONF files based on the **PERM metamod
 
 The PERM model has four parts: **Request**, **Policy**, **Effect**, and **Matchers**. Together they define how users and resources interact.
 
-### Request
+## Request
 
 The request definition specifies the parameters of an access request. A basic request is a tuple of three elements: **subject** (who is requesting), **object** (the resource), and **action** (the operation).
 
@@ -20,7 +20,7 @@ Example:
 
 This sets the parameter names and their order for the matching logic.
 
-### Policy
+## Policy
 
 The policy definition describes the shape of your access rules: field names and order.
 
@@ -30,7 +30,7 @@ Examples:
 
 When `eft` (policy effect) is omitted from the definition, the effect field in the policy file is ignored and matching policies are treated as "allow".
 
-### Matcher
+## Matcher
 
 The matcher defines how a request is matched against policies.
 
@@ -38,7 +38,7 @@ Example: `m = r.sub == p.sub && r.act == p.act && r.obj == p.obj`
 
 When the request subject, object, and action match a policy’s fields, that policy’s effect (`p.eft`) is used. The effect is stored in `p.eft`.
 
-### Effect
+## Effect
 
 The effect section combines the effects of all matched policies with a logical expression.
 

@@ -8,14 +8,14 @@ authors: [hsluoyz]
 
 At scale (many users or many rules), two common bottlenecks are **throughput** and **policy size**. Below are practical mitigations.
 
-### High request volume
+## High request volume
 
 If one enforcer cannot keep up (e.g. 10k+ req/s):
 
 1. **Multi-threading** — Use [SyncedEnforcer](/docs/multi-threading) and run multiple worker threads/instances to use all cores.
 2. **Cluster** — Run multiple machines with Casbin and use [Watchers](/docs/watchers) to sync policy. You can combine both: e.g. 10 nodes × 5 threads each.
 
-### Large policy (many rules)
+## Large policy (many rules)
 
 With millions of rules, enforcement and load time can suffer:
 
