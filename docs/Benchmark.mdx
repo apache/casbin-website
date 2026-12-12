@@ -68,6 +68,64 @@ Pycasbin indexes the policy by subject in the same way as Go Casbin, so the RBAC
 
 ```mdx-code-block
 </TabItem>
+<TabItem value="Java" label="Java">
+```
+
+Policy enforcement overhead in [jCasbin](https://github.com/apache/casbin-jcasbin), measured with the same models, policies and requests as the Go benchmarks. Testing environment:
+
+```text
+Intel(R) Core(TM) i7-14700KF, Java 17.0.12, Windows 11
+```
+
+Each case is set up once, then `enforce()` is timed after a one-second warm-up; median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
+
+| Test case                 | Rule size                                | Time overhead (ms/op) |
+|---------------------------|------------------------------------------|-----------------------|
+| ACL                       | 2 rules (2 users)                        | 0.000225              |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.000854              |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.000709              |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.000750              |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.000759              |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.000497              |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.000575              |
+| ABAC                      | 0 rule (0 user)                          | 0.000202              |
+| RESTful                   | 5 rules (3 users)                        | 0.000443              |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.001303              |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.000434              |
+
+jCasbin indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
+
+```mdx-code-block
+</TabItem>
+<TabItem value="Node.js" label="Node.js">
+```
+
+Policy enforcement overhead in [node-casbin](https://github.com/apache/casbin-node-casbin), measured with the same models, policies and requests as the Go benchmarks. Testing environment:
+
+```text
+Intel(R) Core(TM) i7-14700KF, Node.js 24.12.0, Windows 11
+```
+
+Each case is set up once, then `await enforce()` is timed in a loop; median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
+
+| Test case                 | Rule size                                | Time overhead (ms/op) |
+|---------------------------|------------------------------------------|-----------------------|
+| ACL                       | 2 rules (2 users)                        | 0.002338              |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.005968              |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.003528              |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.003489              |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.003570              |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.003556              |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.003563              |
+| ABAC                      | 0 rule (0 user)                          | 0.001543              |
+| RESTful                   | 5 rules (3 users)                        | 0.003023              |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.009676              |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.003018              |
+
+node-casbin indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
+
+```mdx-code-block
+</TabItem>
 <TabItem value="C++" label="C++">
 ```
 
