@@ -45,25 +45,26 @@ The RBAC rows stay flat as the policy grows because Go Casbin indexes the policy
 Policy enforcement overhead in [Pycasbin](https://github.com/apache/casbin-pycasbin) is benchmarked in [`tests/benchmarks`](https://github.com/apache/casbin-pycasbin/tree/master/tests/benchmarks). Testing environment:
 
 ```text
-Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz (Run by Github actions)
-platform linux -- Python 3.11.4, pytest-7.0.1, pluggy-1.2.0
+Intel(R) Core(TM) i7-14700KF, Python 3.12.8, pytest 9.0.3, pytest-benchmark, Windows 11
 ```
 
-Results from executing `casbin_benchmark` (op = one `enforce()` call, ms = millisecond):
+Results from `pytest tests/benchmarks/benchmark_model.py`, median (op = one `enforce()` call, ms = millisecond):
 
 | Test case                 | Rule size                                | Time overhead (ms/op) |
 |---------------------------|------------------------------------------|-----------------------|
-| ACL                       | 2 rules (2 users)                        | 0.067691              |
-| RBAC                      | 5 rules (2 users, 1 role)                | 0.080045              |
-| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.853590              |
-| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 6.986668              |
-| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 77.922851             |
-| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.106090              |
-| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.103628              |
-| ABAC                      | 0 rule (0 user)                          | 0.053213              |
-| RESTful                   | 5 rules (3 users)                        | NA                    |
-| Deny-override             | 6 rules (2 users, 1 role)                | NA                    |
-| Priority                  | 9 rules (2 users, 2 roles)               | 0.084684              |
+| ACL                       | 2 rules (2 users)                        | 0.0094                |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.0122                |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.0171                |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.0169                |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.0172                |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.0141                |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.0163                |
+| ABAC                      | 0 rule (0 user)                          | 0.0081                |
+| RESTful                   | 5 rules (3 users)                        | 0.0116                |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.0321                |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.0128                |
+
+Pycasbin indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
 
 ```mdx-code-block
 </TabItem>
