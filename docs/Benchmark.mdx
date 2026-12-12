@@ -71,27 +71,27 @@ Pycasbin indexes the policy by subject in the same way as Go Casbin, so the RBAC
 <TabItem value="Java" label="Java">
 ```
 
-Policy enforcement overhead in [jCasbin](https://github.com/apache/casbin-jcasbin), measured with the same models, policies and requests as the Go benchmarks. Testing environment:
+Policy enforcement overhead in [jCasbin](https://github.com/apache/casbin-jcasbin) is benchmarked with [JMH](https://github.com/openjdk/jmh) in [`src/jmh`](https://github.com/apache/casbin-jcasbin/tree/master/src/jmh/java/org/casbin/jcasbin/benchmark), using the same models, policies and requests as the Go benchmarks. Testing environment:
 
 ```text
-Intel(R) Core(TM) i7-14700KF, Java 17.0.12, Windows 11
+Intel(R) Core(TM) i7-14700KF, Java 17.0.12, JMH 1.37, Windows 11
 ```
 
-Each case is set up once, then `enforce()` is timed after a one-second warm-up; median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
+Results from `mvn -Pbenchmark test`, median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
 
 | Test case                 | Rule size                                | Time overhead (ms/op) |
 |---------------------------|------------------------------------------|-----------------------|
-| ACL                       | 2 rules (2 users)                        | 0.000225              |
-| RBAC                      | 5 rules (2 users, 1 role)                | 0.000854              |
-| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.000709              |
-| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.000750              |
-| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.000759              |
-| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.000497              |
-| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.000575              |
-| ABAC                      | 0 rule (0 user)                          | 0.000202              |
-| RESTful                   | 5 rules (3 users)                        | 0.000443              |
-| Deny-override             | 6 rules (2 users, 1 role)                | 0.001303              |
-| Priority                  | 9 rules (2 users, 2 roles)               | 0.000434              |
+| ACL                       | 2 rules (2 users)                        | 0.000233              |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.000967              |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.000826              |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.000828              |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.000824              |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.000504              |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.000614              |
+| ABAC                      | 0 rule (0 user)                          | 0.000205              |
+| RESTful                   | 5 rules (3 users)                        | 0.000396              |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.001400              |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.000440              |
 
 jCasbin indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
 
@@ -100,27 +100,27 @@ jCasbin indexes the policy by subject in the same way as Go Casbin, so the RBAC 
 <TabItem value="Node.js" label="Node.js">
 ```
 
-Policy enforcement overhead in [node-casbin](https://github.com/apache/casbin-node-casbin), measured with the same models, policies and requests as the Go benchmarks. Testing environment:
+Policy enforcement overhead in [node-casbin](https://github.com/apache/casbin-node-casbin) is benchmarked in [`benchmark/model.ts`](https://github.com/apache/casbin-node-casbin/blob/master/benchmark/model.ts), using the same models, policies and requests as the Go benchmarks. Testing environment:
 
 ```text
 Intel(R) Core(TM) i7-14700KF, Node.js 24.12.0, Windows 11
 ```
 
-Each case is set up once, then `await enforce()` is timed in a loop; median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
+Results from `yarn benchmark`, median of 3 runs on one performance core (op = one `await enforce()` call, ms = millisecond):
 
 | Test case                 | Rule size                                | Time overhead (ms/op) |
 |---------------------------|------------------------------------------|-----------------------|
-| ACL                       | 2 rules (2 users)                        | 0.002338              |
-| RBAC                      | 5 rules (2 users, 1 role)                | 0.005968              |
-| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.003528              |
-| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.003489              |
-| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.003570              |
-| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.003556              |
-| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.003563              |
-| ABAC                      | 0 rule (0 user)                          | 0.001543              |
-| RESTful                   | 5 rules (3 users)                        | 0.003023              |
-| Deny-override             | 6 rules (2 users, 1 role)                | 0.009676              |
-| Priority                  | 9 rules (2 users, 2 roles)               | 0.003018              |
+| ACL                       | 2 rules (2 users)                        | 0.002541              |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.006475              |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.003657              |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.003688              |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.003705              |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.003638              |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.003654              |
+| ABAC                      | 0 rule (0 user)                          | 0.001601              |
+| RESTful                   | 5 rules (3 users)                        | 0.002990              |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.009492              |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.003041              |
 
 node-casbin indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
 
@@ -132,51 +132,113 @@ node-casbin indexes the policy by subject in the same way as Go Casbin, so the R
 Policy enforcement overhead in [Casbin CPP](https://github.com/apache/casbin-cpp) is benchmarked in [`tests/benchmarks`](https://github.com/apache/casbin-cpp/tree/master/tests/benchmarks) using [Google's benchmarking tool](https://github.com/google/benchmark). Testing environment:
 
 ```text
-Intel(R) Core(TM) i5-6300HQ CPU @ 2.30GHz, 4 cores, 4 threads
+Intel(R) Core(TM) i7-14700KF, MSVC 14.44 (x64), Windows 11
 ```
 
-Results from executing the `casbin_benchmark` target built in `Release` configuration (op = one `enforce()` call, ms = millisecond):
+Results from executing the `casbin_benchmark` target built in `Release` configuration, median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
 
 | Test case                 | Rule size                                | Time overhead (ms/op) |
 |---------------------------|------------------------------------------|-----------------------|
-| ACL                       | 2 rules (2 users)                        | 0.0195                |
-| RBAC                      | 5 rules (2 users, 1 role)                | 0.0288                |
-| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.300                 |
-| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 2.113                 |
-| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 21.450                |
-| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.03                  |
-| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.041                 |
-| ABAC                      | 0 rule (0 user)                          | NA                    |
-| RESTful                   | 5 rules (3 users)                        | NA                    |
-| Deny-override             | 6 rules (2 users, 1 role)                | 0.0246                |
-| Priority                  | 9 rules (2 users, 2 roles)               | 0.035                 |
+| ACL                       | 2 rules (2 users)                        | 0.01105               |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.01235               |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.01181               |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.01210               |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.01181               |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.01141               |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.01356               |
+| ABAC                      | 0 rule (0 user)                          | 0.00795               |
+| RESTful                   | 5 rules (3 users)                        | 0.01223               |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.01557               |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.01119               |
+
+Casbin CPP indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
+
+```mdx-code-block
+</TabItem>
+<TabItem value="Rust" label="Rust">
+```
+
+Policy enforcement overhead in [casbin-rs](https://github.com/apache/casbin-rs) is benchmarked in [`benches/benchmark.rs`](https://github.com/apache/casbin-rs/blob/master/benches/benchmark.rs) using [Criterion](https://github.com/bheisler/criterion.rs). Testing environment:
+
+```text
+Intel(R) Core(TM) i7-14700KF, Rust 1.97.1, Windows 11
+```
+
+Results from `cargo bench`, median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
+
+| Test case                 | Rule size                                | Time overhead (ms/op) |
+|---------------------------|------------------------------------------|-----------------------|
+| ACL                       | 2 rules (2 users)                        | 0.001280              |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.003050              |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.002260              |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.002560              |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.002500              |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.001570              |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.001780              |
+| ABAC                      | 0 rule (0 user)                          | 0.000950              |
+| RESTful                   | 5 rules (3 users)                        | 0.001800              |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.004860              |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.001440              |
+
+casbin-rs indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
+
+```mdx-code-block
+</TabItem>
+<TabItem value=".NET" label=".NET">
+```
+
+Policy enforcement overhead in [Casbin.NET](https://github.com/apache/casbin-Casbin.NET) is benchmarked in [`Casbin.Benchmark`](https://github.com/apache/casbin-Casbin.NET/tree/master/Casbin.Benchmark) using [BenchmarkDotNet](https://github.com/dotnet/BenchmarkDotNet). Testing environment:
+
+```text
+Intel(R) Core(TM) i7-14700KF, .NET 8.0.34, Windows 11
+```
+
+Results from the `EnforcerBenchmark` benchmarks built in `Release` configuration, median of 3 runs on one performance core (op = one `Enforce()` call, ms = millisecond):
+
+| Test case                 | Rule size                                | Time overhead (ms/op) |
+|---------------------------|------------------------------------------|-----------------------|
+| ACL                       | 2 rules (2 users)                        | 0.000162              |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.000359              |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.000593              |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.000582              |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.000562              |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.000247              |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.000238              |
+| ABAC                      | 0 rule (0 user)                          | 0.000116              |
+| RESTful                   | 5 rules (3 users)                        | 0.000264              |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.000531              |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.000208              |
+
+Casbin.NET indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
 
 ```mdx-code-block
 </TabItem>
 <TabItem value="Lua (JIT)" label="Lua (JIT)">
 ```
 
-Policy enforcement overhead in [Lua Casbin](https://github.com/apache/casbin-lua-casbin) is benchmarked in [bench.lua](https://github.com/apache/casbin-lua-casbin/blob/master/bench.lua). Testing environment:
+Policy enforcement overhead in [Lua Casbin](https://github.com/apache/casbin-lua-casbin) is benchmarked in [bench.lua](https://github.com/apache/casbin-lua-casbin/blob/master/bench.lua), using the same models, policies and requests as the Go benchmarks. Testing environment:
 
 ```text
-AMD Ryzen(TM) 5 4600H CPU @ 3.0GHz, 6 Cores, 12 Threads
+Intel(R) Core(TM) i7-14700KF, LuaJIT 2.1 (OpenResty), Ubuntu on WSL 2
 ```
 
-Results from running `luajit bench.lua` (op = one `enforce()` call, ms = millisecond):
+Results from running `luajit bench.lua`, median of 3 runs on one performance core (op = one `enforce()` call, ms = millisecond):
 
 | Test case                 | Rule size                                | Time overhead (ms/op) |
 |---------------------------|------------------------------------------|-----------------------|
-| ACL                       | 2 rules (2 users)                        | 0.0533                |
-| RBAC                      | 5 rules (2 users, 1 role)                | 0.0972                |
-| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.8598                |
-| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 8.6848                |
-| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 90.3217               |
-| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.1124                |
-| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.1978                |
-| ABAC                      | 0 rule (0 user)                          | 0.0305                |
-| RESTful                   | 5 rules (3 users)                        | 0.1085                |
-| Deny-override             | 6 rules (2 users, 1 role)                | 0.1934                |
-| Priority                  | 9 rules (2 users, 2 roles)               | 0.1437                |
+| ACL                       | 2 rules (2 users)                        | 0.0247                |
+| RBAC                      | 5 rules (2 users, 1 role)                | 0.0468                |
+| RBAC (small)              | 1100 rules (1000 users, 100 roles)       | 0.0307                |
+| RBAC (medium)             | 11000 rules (10000 users, 1000 roles)    | 0.0312                |
+| RBAC (large)              | 110000 rules (100000 users, 10000 roles) | 0.0324                |
+| RBAC with resource roles  | 6 rules (2 users, 2 roles)               | 0.0435                |
+| RBAC with domains/tenants | 6 rules (2 users, 1 role, 2 domains)     | 0.0705                |
+| ABAC                      | 0 rule (0 user)                          | 0.0105                |
+| RESTful                   | 5 rules (3 users)                        | 0.0503                |
+| Deny-override             | 6 rules (2 users, 1 role)                | 0.0524                |
+| Priority                  | 9 rules (2 users, 2 roles)               | 0.0644                |
+
+Lua Casbin indexes the policy by subject in the same way as Go Casbin, so the RBAC rows stay flat as the policy grows.
 
 ```mdx-code-block
 </TabItem>
