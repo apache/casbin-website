@@ -9,7 +9,7 @@ authors: [nodece]
 Every model CONF file must define these four sections: `[request_definition]`, `[policy_definition]`, `[policy_effect]`, and `[matchers]`.
 
 - For **RBAC**, add a `[role_definition]` section.
-- For **RBAC with constraints** (e.g. separation of duties), you can add `[constraint_definition]`.
+- For **constraints** on role assignments (e.g. separation of duties) or on policy field values, you can add `[constraint_definition]`.
 - Lines starting with `#` are comments; the rest of the line is ignored.
 
 ## Request Definition
@@ -50,6 +50,21 @@ Each line in the policy file is one rule. The first token is the policy type (`p
 :::tip
 Policy rule elements are always treated as strings. See [casbin/casbin#113](https://github.com/apache/casbin/issues/113) for discussion.
 :::
+
+### Obligations
+
+A policy field named `obl` holds the obligations of a rule: what the caller has to do when the rule decides a request, such as deleting data after 30 days or masking a field. Separate several obligations with commas:
+
+```ini
+[policy_definition]
+p = sub, obj, act, obl
+```
+
+```csv
+p, alice, vehicle/trip, read, "delete_after_30d, mask_location"
+```
+
+In Go, `EnforceWithEvidence()` returns them in `Obligations` when the rule decides the request. Casbin does not carry them out. A `fieldSubset` constraint can limit them to a known list.
 
 ## Policy Effect
 
@@ -94,7 +109,7 @@ Available built-in policy effects:
 
 ## Constraint Definition
 
-The optional `[constraint_definition]` section defines invariants for RBAC (e.g. separation of duties). Constraints are checked when role assignments change. You must have `[role_definition]` to use constraints.
+The optional `[constraint_definition]` section defines invariants for role assignments (e.g. separation of duties) and for the values of policy fields. Role constraints are checked when role assignments change and need `[role_definition]`. Field constraints are checked when policy rules are added or updated.
 
 ```ini
 [constraint_definition]
@@ -102,6 +117,7 @@ c = sod("finance_requester", "finance_approver")
 c2 = sodMax(["payroll_view", "payroll_edit", "payroll_approve"], 1)
 c3 = roleMax("superadmin", 2)
 c4 = rolePre("db_admin", "security_trained")
+c5 = fieldIn(p.purpose, ["navigation", "diagnostics"])
 ```
 
 ### Constraint Types
@@ -130,9 +146,17 @@ c3 = roleMax("superadmin", 2)
 c4 = rolePre("db_admin", "security_trained")
 ```
 
+**Field values (fieldIn, fieldSubset, fieldMatch)** — Go only. Limit the values a policy field can take, so that a rule that is valid syntax but means something wrong, such as a misspelled purpose or `False` instead of `false`, is rejected before it is saved. The field is written as `p.<name>` (or `p2.<name>` for another policy type).
+
+```ini
+c5 = fieldIn(p.purpose, ["navigation", "diagnostics"])      # the value is one of the list
+c6 = fieldSubset(p.fields, ["speed", "battery", "location"]) # every comma-separated item is in the list
+c7 = fieldMatch(p.obj, "vehicle/[a-z_]+")                   # the whole value matches the regular expression
+```
+
 ### How Constraints Work
 
-Constraints are enforced when grouping policies change (e.g. `AddGroupingPolicy()`, `RemoveGroupingPolicy()`). If a change would violate a constraint, the operation fails with an error and the policy is not updated.
+Role constraints are enforced when grouping policies change (e.g. `AddGroupingPolicy()`, `RemoveGroupingPolicy()`). Field constraints are enforced when policy rules are added or updated (e.g. `AddPolicy()`, `UpdatePolicy()` and transactions) and are checked before the rules are saved to the adapter. If a change would violate a constraint, the operation fails with an error and the policy is not updated. `Model.ValidateConstraints()` checks all loaded rules.
 
 When the model is loaded, all constraints are checked against current policies. Invalid constraints (bad syntax, missing RBAC setup, or current data that already violates a constraint) cause load to fail with a clear error.
 

@@ -318,7 +318,7 @@ var (ok, explain) = await e.EnforceExWithMatcherAsync(matcher, request);
 
 ### `EnforceWithEvidence()`
 
-EnforceWithEvidence decides a request like `Enforce()` and also returns what the decision was made from: the matched rule, the policy version, the policy and model hashes, a hash of the request, the Casbin version, the instance ID and the time. Store it next to the data access it allowed or denied, so an audit can tell which policy a decision came from.
+EnforceWithEvidence decides a request like `Enforce()` and also returns what the decision was made from: the matched rule, its obligations (see [Obligations](/docs/syntax-for-models#obligations)), the policy version, the policy and model hashes, a hash of the request, the Casbin version, the instance ID and the time. Store it next to the data access it allowed or denied, so an audit can tell which policy a decision came from.
 
 For example:
 
@@ -329,9 +329,39 @@ For example:
 
 ```go
 evidence, err := e.EnforceWithEvidence("alice", "data1", "read")
-// evidence.Allowed, evidence.Explain, evidence.PolicyVersion, evidence.PolicyHash,
+// evidence.Allowed, evidence.Explain, evidence.Obligations, evidence.PolicyVersion, evidence.PolicyHash,
 // evidence.ModelHash, evidence.RequestHash, evidence.EngineVersion,
 // evidence.InstanceID, evidence.Time
+```
+
+```mdx-code-block
+</TabItem>
+</Tabs>
+```
+
+### `DiffPolicy()`
+
+DiffPolicy compares the decisions of two enforcers, usually the same model with the policy before and after a change, and lists the requests that the new policy allows and the old one denies (`Granted`) and the other way round (`Revoked`), each with the rule that allows it. Run it before saving a change to catch a permission that grows by mistake.
+
+The requests are built from the values in both policies and the matcher, plus two values that appear in neither. `Complete` is true when these requests cover every possible request, which holds when the matcher only compares request and policy values with `==` and `!=` and calls no functions other than role functions like `g()`. Otherwise `Unsupported` lists what the check could not cover, and an empty result does not prove that nothing changed. Only the default `r`, `p` and `m` types are compared, and at most `DefaultDiffMaxRequests` requests unless `DiffOptions.MaxRequests` is set.
+
+For example:
+
+```mdx-code-block
+<Tabs groupId="langs">
+<TabItem value="Go" label="Go" default>
+```
+
+```go
+oldEnforcer, _ := casbin.NewEnforcer("model.conf", "policy.csv")
+newEnforcer, _ := casbin.NewEnforcer("model.conf", "policy_new.csv")
+diff, err := casbin.DiffPolicy(oldEnforcer, newEnforcer)
+for _, change := range diff.Granted {
+    fmt.Println("newly allowed:", change.Request, "by", change.Explain)
+}
+if !diff.Complete {
+    fmt.Println("not covered:", diff.Unsupported)
+}
 ```
 
 ```mdx-code-block

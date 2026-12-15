@@ -29,6 +29,23 @@ Available built-in functions:
 | ipMatch    | an IP address like `192.168.2.123`              | an IP address or a CIDR like `192.168.2.0/24`                       | [ipmatch_model.conf](https://github.com/apache/casbin/blob/master/examples/ipmatch_model.conf)/[ipmatch_policy.csv](https://github.com/apache/casbin/blob/master/examples/ipmatch_policy.csv)         |
 | globMatch  | a path-like path like `/alice_data/resource1`   | a glob pattern like `/alice_data/*`                                 | [https://github.com/apache/casbin/blob/277c1a2b85698272f764d71a94d2595a8d425915/util/builtin_operators_test.go#L426-L466](https://github.com/apache/casbin/blob/277c1a2b85698272f764d71a94d2595a8d425915/util/builtin_operators_test.go#L426-L466)                                                                               |
 
+Set functions (Go only) compare two sets. A set is a list of strings or a comma-separated string, such as a policy value `"speed, battery"`:
+
+| Function      | Returns true when                                 |
+|---------------|---------------------------------------------------|
+| setContains   | every element of the second set is in the first  |
+| setIntersects | the two sets have an element in common           |
+| setEquivalent | the two sets have the same elements              |
+
+For example, to allow a request only when every requested field is authorized, see [set_match_model.conf](https://github.com/apache/casbin/blob/master/examples/set_match_model.conf)/[set_match_policy.csv](https://github.com/apache/casbin/blob/master/examples/set_match_policy.csv):
+
+```ini
+[matchers]
+m = r.sub == p.sub && r.obj == p.obj && setContains(p.fields, r.fields)
+```
+
+A list literal such as `('a', 'b')` cannot be passed to a function; write it as a string, like `setIntersects('speed, location', r.fields)`.
+
 Key-extraction functions take three parameters (except `keyGet`, which takes two):
 
 ```c
