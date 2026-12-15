@@ -33,6 +33,7 @@ module.exports = function llmsTxtPlugin(context, options) {
       .readFileSync(file, "utf8")
       .replace(/\r\n/g, "\n")
       .replace(/^---\n[\s\S]*?\n---\n/, "")
+      .replace(/^[ \t]*```mdx-code-block\n[\s\S]*?\n[ \t]*```[ \t]*$/gm, "")
       .split("\n")
       .filter((line) => inFence || !/^(import|export) /.test(line))
       .map((line) => {
@@ -151,7 +152,7 @@ module.exports = function llmsTxtPlugin(context, options) {
       }
 
       const docs = orderedIds.map((id) => docsById.get(id)).filter(Boolean);
-      const fullDocs = docs.map((doc) => `## ${doc.title}\n\nURL: ${siteUrl}${getPermalink(doc)}\n\n${readDocText(doc)}`);
+      const fullDocs = docs.map((doc) => `## ${doc.title}\n\nURL: ${siteUrl}${getPermalink(doc)}\n\n${readDocText(doc).replace(/\]\(\//g, `](${siteUrl}/`)}`);
       const fullContent = `# ${options.title}\n\n> ${options.summary}\n\nIndex of all pages: ${siteUrl}/llms.txt\n\n${fullDocs.join("\n\n")}\n`;
       fs.writeFileSync(path.join(outDir, "llms-full.txt"), fullContent);
 
