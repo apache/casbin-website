@@ -394,7 +394,7 @@ version := e.GetPolicyVersion()
 
 When the adapter implements `persist.VersionedAdapter`, its storage keeps a store version: a number that increases with every policy change and is the same for every enforcer, such as a counter updated in the same transaction as the rules. An enforcer remembers the store version that its loaded policy includes. GetStoreVersion returns it, or 0 when the adapter has no store version. Changes made through the enforcer itself do not change it; they move the store version in the storage.
 
-`GetLatestStoreVersion()` reads the current store version from the storage, and `EnsureStoreVersion(v)` reloads the policy when the loaded one is older than `v` and returns an error when even the storage is older. Together they replace waiting for a watcher with a hard bound: after revoking a permission, pass the store version to the other instances (for example with the watcher message or in a request header), and have them call `EnsureStoreVersion()` before deciding.
+The [Gorm adapter](https://github.com/apache/casbin-gorm-adapter#store-version) keeps a store version after `EnableStoreVersion()`. `GetLatestStoreVersion()` reads the current store version from the storage, and `EnsureStoreVersion(v)` reloads the policy when the loaded one is older than `v` and returns an error when even the storage is older. Together they replace waiting for a watcher with a hard bound: after revoking a permission, pass the store version to the other instances (for example with the watcher message or in a request header), and have them call `EnsureStoreVersion()` before deciding.
 
 For example:
 
