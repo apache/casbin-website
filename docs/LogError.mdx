@@ -22,6 +22,22 @@ Casbin can log requests, model load, and policy changes. **Logging is off by def
 **Python:** PyCasbin uses the standard `logging` module. Configure your app’s logging as usual; PyCasbin uses `logging.getLogger()`. Optional `logging_config` is documented in [pycasbin/util/log.py](https://github.com/apache/casbin-pycasbin/blob/master/casbin/util/log.py). See [Python logging](https://docs.python.org/3/library/logging.config.html) and [Django logging](https://docs.djangoproject.com/en/4.2/topics/logging/) for setup.
 :::
 
+### Decision Evidence in Log Entries
+
+In Go, the `LogEntry` passed to a logger also records what each event was made from, which is useful for audit logs:
+
+| Field           | Events                         | Description                                                    |
+|-----------------|--------------------------------|----------------------------------------------------------------|
+| `PolicyVersion` | all                            | The enforcer's policy version, see `GetPolicyVersion()`.        |
+| `PolicyHash`    | enforce, loadPolicy, savePolicy | SHA-256 of the policy rules, see `GetPolicyHash()`.            |
+| `ModelHash`     | enforce, loadPolicy, savePolicy | SHA-256 of the model, see `GetModelHash()`.                    |
+| `RequestHash`   | enforce                        | SHA-256 of the request values.                                 |
+| `Rules`         | enforce                        | The policy rule that decided the request.                      |
+| `EngineVersion` | all                            | The version of the Casbin module.                              |
+| `InstanceID`    | all                            | The identifier set with `SetInstanceID()`.                      |
+
+Use `SetLogCallback()` to receive the entries, or call `EnforceWithEvidence()` to get the same information for a single decision.
+
 ### Configure Separate Loggers for Different Enforcers
 
 Each enforcer can have its own logger, and loggers can be changed at runtime.

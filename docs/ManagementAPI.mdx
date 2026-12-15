@@ -316,6 +316,109 @@ var (ok, explain) = await e.EnforceExWithMatcherAsync(matcher, request);
 </Tabs>
 ```
 
+### `EnforceWithEvidence()`
+
+EnforceWithEvidence decides a request like `Enforce()` and also returns what the decision was made from: the matched rule, the policy version, the policy and model hashes, a hash of the request, the Casbin version, the instance ID and the time. Store it next to the data access it allowed or denied, so an audit can tell which policy a decision came from.
+
+For example:
+
+```mdx-code-block
+<Tabs groupId="langs">
+<TabItem value="Go" label="Go" default>
+```
+
+```go
+evidence, err := e.EnforceWithEvidence("alice", "data1", "read")
+// evidence.Allowed, evidence.Explain, evidence.PolicyVersion, evidence.PolicyHash,
+// evidence.ModelHash, evidence.RequestHash, evidence.EngineVersion,
+// evidence.InstanceID, evidence.Time
+```
+
+```mdx-code-block
+</TabItem>
+</Tabs>
+```
+
+### `GetPolicyVersion()`
+
+GetPolicyVersion returns a counter that increases whenever the model, the policy or another setting that can change a decision changes in this enforcer. The counter is local to one enforcer; use `GetPolicyHash()` to compare enforcers.
+
+For example:
+
+```mdx-code-block
+<Tabs groupId="langs">
+<TabItem value="Go" label="Go" default>
+```
+
+```go
+version := e.GetPolicyVersion()
+```
+
+```mdx-code-block
+</TabItem>
+</Tabs>
+```
+
+### `GetPolicyHash()`
+
+GetPolicyHash returns the SHA-256 of all policy and grouping policy rules. Rules are hashed in sorted order, so two enforcers that hold the same rules return the same hash no matter in which order the rules were added or loaded. After a policy change, compare the hash of every instance with the hash of the instance that made the change to see when all of them have picked it up, for example to measure how long a revocation takes to reach every instance.
+
+For example:
+
+```mdx-code-block
+<Tabs groupId="langs">
+<TabItem value="Go" label="Go" default>
+```
+
+```go
+policyHash := e.GetPolicyHash()
+```
+
+```mdx-code-block
+</TabItem>
+</Tabs>
+```
+
+### `GetModelHash()`
+
+GetModelHash returns the SHA-256 of the model definitions.
+
+For example:
+
+```mdx-code-block
+<Tabs groupId="langs">
+<TabItem value="Go" label="Go" default>
+```
+
+```go
+modelHash := e.GetModelHash()
+```
+
+```mdx-code-block
+</TabItem>
+</Tabs>
+```
+
+### `SetInstanceID()`
+
+SetInstanceID sets the identifier of the enforcer that is written into evidence and log entries, such as a host name or a pod name.
+
+For example:
+
+```mdx-code-block
+<Tabs groupId="langs">
+<TabItem value="Go" label="Go" default>
+```
+
+```go
+e.SetInstanceID("authz-1")
+```
+
+```mdx-code-block
+</TabItem>
+</Tabs>
+```
+
 ### `BatchEnforce()`
 
 BatchEnforce enforces each request and returns result in a bool array
