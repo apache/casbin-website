@@ -318,7 +318,7 @@ var (ok, explain) = await e.EnforceExWithMatcherAsync(matcher, request);
 
 ### `EnforceWithEvidence()`
 
-EnforceWithEvidence decides a request like `Enforce()` and also returns what the decision was made from: the matched rule, its obligations (see [Obligations](/docs/syntax-for-models#obligations)), the policy version, the policy and model hashes, a hash of the request, the Casbin version, the instance ID and the time. Store it next to the data access it allowed or denied, so an audit can tell which policy a decision came from.
+EnforceWithEvidence decides a request like `Enforce()` and also returns the decision (`allow`, `deny`, or `review` for a request that is allowed only after approval, see [Review](/docs/syntax-for-models#review)) and what it was made from: the matched rule, its obligations (see [Obligations](/docs/syntax-for-models#obligations)), the policy version and store version, the policy and model hashes, a hash of the request, the Casbin version, the instance ID and the time. Store it next to the data access it allowed or denied, so an audit can tell which policy a decision came from.
 
 For example:
 
@@ -329,7 +329,8 @@ For example:
 
 ```go
 evidence, err := e.EnforceWithEvidence("alice", "data1", "read")
-// evidence.Allowed, evidence.Explain, evidence.Obligations, evidence.PolicyVersion, evidence.PolicyHash,
+// evidence.Allowed, evidence.Decision, evidence.Explain, evidence.Obligations,
+// evidence.PolicyVersion, evidence.StoreVersion, evidence.PolicyHash,
 // evidence.ModelHash, evidence.RequestHash, evidence.EngineVersion,
 // evidence.InstanceID, evidence.Time
 ```
@@ -382,6 +383,36 @@ For example:
 
 ```go
 version := e.GetPolicyVersion()
+```
+
+```mdx-code-block
+</TabItem>
+</Tabs>
+```
+
+### `GetStoreVersion()`
+
+When the adapter implements `persist.VersionedAdapter`, its storage keeps a store version: a number that increases with every policy change and is the same for every enforcer, such as a counter updated in the same transaction as the rules. An enforcer remembers the store version that its loaded policy includes. GetStoreVersion returns it, or 0 when the adapter has no store version. Changes made through the enforcer itself do not change it; they move the store version in the storage.
+
+`GetLatestStoreVersion()` reads the current store version from the storage, and `EnsureStoreVersion(v)` reloads the policy when the loaded one is older than `v` and returns an error when even the storage is older. Together they replace waiting for a watcher with a hard bound: after revoking a permission, pass the store version to the other instances (for example with the watcher message or in a request header), and have them call `EnsureStoreVersion()` before deciding.
+
+For example:
+
+```mdx-code-block
+<Tabs groupId="langs">
+<TabItem value="Go" label="Go" default>
+```
+
+```go
+// On the instance that revokes the permission:
+_, _ = e1.DeletePermissionForUser("alice", "data1", "read")
+version, _ := e1.GetLatestStoreVersion()
+
+// On another instance, before deciding:
+if err := e2.EnsureStoreVersion(version); err != nil {
+    // deny: this instance cannot load a policy that includes the revocation
+}
+ok, _ := e2.Enforce("alice", "data1", "read")
 ```
 
 ```mdx-code-block

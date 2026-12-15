@@ -8,14 +8,19 @@ authors: [hsluoyz]
 
 ## Logging
 
-Casbin can log requests, model load, and policy changes. **Logging is off by default.** Turn it on with `Enforcer.EnableLog()` or via the logger parameter to `NewEnforcer()`. Example output:
+Casbin can log requests, model load, and policy changes. **Logging is off by default.** Turn it on with `Enforcer.EnableLog()` (in Go, with `Enforcer.SetLogger()`, see below). Example output:
 
 ```log
 2017/07/15 19:43:56 [Request: alice, data1, read ---> true]
 ```
 
 :::note
-**Go:** You can plug in a custom logger; Casbin logs models, requests, roles, and policies through it.
+**Go:** Logging is on once a logger is set with `Enforcer.SetLogger()`. Casbin reports enforce, add policy, remove policy, load policy and save policy events to it. The built-in `log.NewDefaultLogger()` writes one line per event:
+
+```log
+[enforce] Enforce: subject=alice, object=data1, action=read, domain=, allowed=true, duration=12.5µs
+```
+
 :::
 
 :::note
@@ -29,6 +34,7 @@ In Go, the `LogEntry` passed to a logger also records what each event was made f
 | Field           | Events                         | Description                                                    |
 |-----------------|--------------------------------|----------------------------------------------------------------|
 | `PolicyVersion` | all                            | The enforcer's policy version, see `GetPolicyVersion()`.        |
+| `StoreVersion`  | all                            | The store version the enforcer loaded, see `GetStoreVersion()`. |
 | `PolicyHash`    | enforce, loadPolicy, savePolicy | SHA-256 of the policy rules, see `GetPolicyHash()`.            |
 | `ModelHash`     | enforce, loadPolicy, savePolicy | SHA-256 of the model, see `GetModelHash()`.                    |
 | `RequestHash`   | enforce                        | SHA-256 of the request values.                                 |
@@ -40,20 +46,22 @@ Use `SetLogCallback()` to receive the entries, or call `EnforceWithEvidence()` t
 
 ### Configure Separate Loggers for Different Enforcers
 
-Each enforcer can have its own logger, and loggers can be changed at runtime.
-
-You can specify a logger using the last parameter of `NewEnforcer()`. When using this method, the logger's enabled field takes precedence over the enforcer's enabled parameter.
+Each enforcer has its own logger, and the logger can be changed at runtime with `SetLogger()`.
 
 ```go
-// Set a default logger as enforcer e1's logger.
-// This operation can also be seen as changing the logger of e1 at runtime.
-e1.SetLogger(&Log.DefaultLogger{})
+import "github.com/casbin/casbin/v3/log"
 
-// Set another logger as enforcer e2's logger.
-e2.SetLogger(&YouOwnLogger)
+// Log every event of e1 to stdout.
+e1.SetLogger(log.NewDefaultLogger())
 
-// Set your logger when initializing enforcer e3.
-e3, _ := casbin.NewEnforcer("examples/rbac_model.conf", a, logger)
+// Log only the enforce events of e2 to a file.
+logger := log.NewDefaultLogger()
+logger.SetOutput(file)
+_ = logger.SetEventTypes([]log.EventType{log.EventEnforce})
+e2.SetLogger(logger)
+
+// Use your own logger for e3.
+e3.SetLogger(myLogger)
 ```
 
 #### Supported Loggers
@@ -86,102 +94,88 @@ Casbin provides several logger implementations:
 
 #### Implementing Custom Loggers
 
-Custom loggers must implement the [Logger](https://github.com/apache/casbin/blob/master/log/logger.go#L20) interface.
+Custom loggers implement the [Logger](https://github.com/apache/casbin/blob/master/log/logger.go) interface. Casbin calls `OnBeforeEvent()` when an event starts and `OnAfterEvent()` when it ends, with the same `LogEntry`.
 
-| Method       | Type      | Description                                      |
-|--------------|-----------|--------------------------------------------------|
-| EnableLog()  | mandatory | Controls whether messages are printed.           |
-| IsEnabled()  | mandatory | Returns the current logger's enabled status.    |
-| LogModel()   | mandatory | Logs model-related information.                  |
-| LogEnforce() | mandatory | Logs enforcement-related information.            |
-| LogRole()    | mandatory | Logs role-related information.                   |
-| LogPolicy()  | mandatory | Logs policy-related information.                 |
+| Method              | Description                                                                                       |
+|---------------------|---------------------------------------------------------------------------------------------------|
+| `SetEventTypes()`   | Sets the event types to log: `EventEnforce`, `EventAddPolicy`, `EventRemovePolicy`, `EventLoadPolicy`, `EventSavePolicy`. |
+| `OnBeforeEvent()`   | Called before an event. Set `entry.IsActive` to tell Casbin whether to fill in the entry.         |
+| `OnAfterEvent()`    | Called after an event, with the request, the decision, the rule counts and the error filled in.   |
+| `SetLogCallback()`  | Sets a function to receive each finished entry.                                                   |
 
-Pass your custom logger to `Enforcer.SetLogger()`.
+`LogEntry` has these fields:
 
-Here's a Go example of implementing a custom logger:
+| Field                                  | Description                                                                  |
+|----------------------------------------|------------------------------------------------------------------------------|
+| `EventType`                            | The event.                                                                   |
+| `IsActive`                             | Whether the event is logged.                                                 |
+| `StartTime`, `EndTime`, `Duration`     | When the event ran.                                                          |
+| `Subject`, `Object`, `Action`, `Domain` | The request of an enforce event.                                            |
+| `Allowed`, `Decision`                  | The result of an enforce event. `Decision` is `allow`, `deny` or `review`.   |
+| `Rules`, `RuleCount`                   | The rule that decided an enforce event, or the rules of a policy event.     |
+| `Error`                                | The error of the event, if any.                                              |
+
+The decision evidence fields are described in [Decision Evidence in Log Entries](#decision-evidence-in-log-entries).
+
+Pass your custom logger to `Enforcer.SetLogger()`. Here's a logger that writes enforce events as JSON lines:
 
 ```go
 import (
-    "fmt"
-    "log"
-    "strings"
+    "encoding/json"
+    "io"
+    "time"
+
+    "github.com/casbin/casbin/v3/log"
 )
 
-// DefaultLogger is the implementation for a Logger using golang log.
-type DefaultLogger struct {
-    enabled bool
+type JSONLogger struct {
+    out      io.Writer
+    types    map[log.EventType]bool
+    callback func(entry *log.LogEntry) error
 }
 
-func (l *DefaultLogger) EnableLog(enable bool) {
-    l.enabled = enable
+func (l *JSONLogger) SetEventTypes(types []log.EventType) error {
+    l.types = map[log.EventType]bool{}
+    for _, t := range types {
+        l.types[t] = true
+    }
+    return nil
 }
 
-func (l *DefaultLogger) IsEnabled() bool {
-    return l.enabled
+func (l *JSONLogger) OnBeforeEvent(entry *log.LogEntry) error {
+    entry.StartTime = time.Now()
+    entry.IsActive = len(l.types) == 0 || l.types[entry.EventType]
+    return nil
 }
 
-func (l *DefaultLogger) LogModel(model [][]string) {
-    if !l.enabled {
-        return
+func (l *JSONLogger) OnAfterEvent(entry *log.LogEntry) error {
+    if !entry.IsActive {
+        return nil
     }
-    var str strings.Builder
-    str.WriteString("Model: ")
-    for _, v := range model {
-        str.WriteString(fmt.Sprintf("%v\n", v))
+    entry.EndTime = time.Now()
+    entry.Duration = entry.EndTime.Sub(entry.StartTime)
+    if err := json.NewEncoder(l.out).Encode(map[string]interface{}{
+        "event":         entry.EventType,
+        "subject":       entry.Subject,
+        "object":        entry.Object,
+        "action":        entry.Action,
+        "decision":      entry.Decision,
+        "rules":         entry.Rules,
+        "policyVersion": entry.PolicyVersion,
+        "policyHash":    entry.PolicyHash,
+        "durationNs":    entry.Duration.Nanoseconds(),
+    }); err != nil {
+        return err
     }
-
-    log.Println(str.String())
+    if l.callback != nil {
+        return l.callback(entry)
+    }
+    return nil
 }
 
-func (l *DefaultLogger) LogEnforce(matcher string, request []interface{}, result bool, explains [][]string) {
-    if !l.enabled {
-        return
-    }
-
-    var reqStr strings.Builder
-    reqStr.WriteString("Request: ")
-    for i, rval := range request {
-        if i != len(request)-1 {
-            reqStr.WriteString(fmt.Sprintf("%v, ", rval))
-        } else {
-            reqStr.WriteString(fmt.Sprintf("%v", rval))
-        }
-    }
-    reqStr.WriteString(fmt.Sprintf(" ---> %t\n", result))
-
-    reqStr.WriteString("Hit Policy: ")
-    for i, pval := range explains {
-        if i != len(explains)-1 {
-            reqStr.WriteString(fmt.Sprintf("%v, ", pval))
-        } else {
-            reqStr.WriteString(fmt.Sprintf("%v \n", pval))
-        }
-    }
-
-    log.Println(reqStr.String())
-}
-
-func (l *DefaultLogger) LogPolicy(policy map[string][][]string) {
-    if !l.enabled {
-        return
-    }
-
-    var str strings.Builder
-    str.WriteString("Policy: ")
-    for k, v := range policy {
-        str.WriteString(fmt.Sprintf("%s : %v\n", k, v))
-    }
-
-    log.Println(str.String())
-}
-
-func (l *DefaultLogger) LogRole(roles []string) {
-    if !l.enabled {
-        return
-    }
-
-    log.Println("Roles: ", roles)
+func (l *JSONLogger) SetLogCallback(callback func(entry *log.LogEntry) error) error {
+    l.callback = callback
+    return nil
 }
 ```
 

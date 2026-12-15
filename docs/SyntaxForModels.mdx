@@ -107,6 +107,32 @@ Available built-in policy effects:
 | priority(p.eft) &#124;&#124; deny                            | priority              | [Priority](/docs/supported-models#examples)         |
 | subjectPriority(p.eft)                                       | priority based on role| [Subject-Priority](/docs/supported-models#examples) |
 
+### Review
+
+In Go, a rule can also have the effect `review`: it allows the request only after a person or a workflow approves it, like a manual approval step. `Enforce()` returns `false` for such a request, and `EnforceWithEvidence()` returns the decision `review` with the rule, so the caller can start the approval instead of rejecting the request. With each built-in effect:
+
+| Policy effect   | Decision                                                                                   |
+|-----------------|--------------------------------------------------------------------------------------------|
+| allow-override  | `allow` if an `allow` rule matches, else `review` if a `review` rule matches, else `deny`. |
+| deny-override   | `deny` if a `deny` rule matches, else `review` if a `review` rule matches, else `allow`.   |
+| allow-and-deny  | `deny` if a `deny` rule matches, else `allow` if an `allow` rule matches, else `review` if a `review` rule matches, else `deny`. |
+| priority        | The effect of the matched rule with the highest priority.                                  |
+
+```ini
+[policy_definition]
+p = sub, obj, act, eft
+
+[policy_effect]
+e = some(where (p.eft == allow)) && !some(where (p.eft == deny))
+```
+
+```csv
+p, alice, vehicle/trip, read, allow
+p, bob, vehicle/trip, read, review
+```
+
+Here `bob` gets the decision `review` for `vehicle/trip, read`.
+
 ## Constraint Definition
 
 The optional `[constraint_definition]` section defines invariants for role assignments (e.g. separation of duties) and for the values of policy fields. Role constraints are checked when role assignments change and need `[role_definition]`. Field constraints are checked when policy rules are added or updated.
