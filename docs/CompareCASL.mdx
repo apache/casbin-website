@@ -1,12 +1,12 @@
 ---
 id: casbin-vs-casl
 title: Casbin vs. CASL
-description: Apache Casbin and CASL compared for JavaScript and TypeScript applications - rules as data versus abilities in code, frontend and backend use, multi-language services, and when to choose each.
+description: Apache Casbin and CASL compared for JavaScript and TypeScript applications - policy rules as data versus abilities built in code or from stored rule objects, frontend and backend use, multi-language services, and when to choose each.
 keywords: [casbin vs casl, casl alternatives, casl vs casbin, nodejs authorization library, javascript rbac, typescript permissions]
 authors: [hsluoyz]
 ---
 
-CASL and Casbin are the two authorization libraries JavaScript developers compare most often. CASL is written for JavaScript and TypeScript and defines permissions in code. Casbin keeps permissions outside the code as a model and policy rules, and the same rules run in Node.js, the browser, and other languages.
+CASL and Casbin are the two authorization libraries JavaScript developers compare most often. CASL is written for JavaScript and TypeScript and builds an ability for the current user from rules defined in code or loaded as data. Casbin keeps permissions outside the code as a model and policy rules, and the same rules run in Node.js, the browser, and other languages.
 
 ## Summary
 
@@ -21,9 +21,9 @@ CASL and Casbin are the two authorization libraries JavaScript developers compar
 | Database query filtering | Through the policy and your own queries | Helpers that turn conditions into Prisma or Mongoose queries |
 | Governance and license | Apache Software Foundation (Incubating), Apache-2.0 | Community project, MIT |
 
-## Rules in code versus rules as data
+## How rules are defined and stored
 
-A CASL ability is built in code for the current user:
+A CASL ability for the current user is often built in code:
 
 ```js
 import { AbilityBuilder, createMongoAbility } from "@casl/ability";
@@ -38,7 +38,7 @@ function defineAbilityFor(user) {
 }
 ```
 
-This is easy to read, type-safe in TypeScript, and convenient when the rules are fixed and known to developers. Changing who may do what means changing and redeploying code, unless you build your own storage for rule objects.
+This is easy to read and type-safe in TypeScript. The same rules can also be represented as serialisable objects: CASL documents [caching abilities](https://casl.js.org/v7/en/cookbook/cache-rules/), storing [role permission templates in a database](https://casl.js.org/v7/en/cookbook/roles-with-persisted-permissions/), and rebuilding abilities from [claims](https://casl.js.org/v7/en/cookbook/claim-authorization/). Your application is responsible for storing, validating and loading those rules; CASL does not provide Casbin-style database adapters or a management API for them.
 
 Casbin separates the two parts. The model describes the shape of a rule and is written once:
 
@@ -71,9 +71,9 @@ A Casbin model and policy are language-neutral. A Node.js API, a Go worker, and 
 
 ## When to choose which
 
-Choose **CASL** if your stack is entirely JavaScript or TypeScript, permissions are defined by developers and rarely change at runtime, and you want tight integration with UI frameworks and with Prisma or Mongoose queries.
+Choose **CASL** if your stack is entirely JavaScript or TypeScript, you want tight integration with UI frameworks and with Prisma or Mongoose queries, and you are happy for your application to store and validate any persisted rule templates.
 
-Choose **Casbin** if administrators manage roles and permissions at runtime, you need role hierarchies or multi-tenant roles out of the box, your rules should live in a database, or several services in different languages must enforce the same policy.
+Choose **Casbin** if you want built-in adapters and a management API for administrators to manage roles and permissions at runtime, you need role hierarchies or multi-tenant roles out of the box, or several services in different languages must enforce the same policy.
 
 ## Try Casbin
 
